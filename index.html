@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AEE203 Modular Jet Engine &amp; Multi-Sensor Measurement Lab</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="js/vendor/chart.umd.min.js" defer></script>
+    <script type="module" src="js/app.js"></script>
+</head>
+<body class="view-experiment">
+    <!-- Compact Benchtop Instrument Header -->
+    <header class="bench-header">
+        <div class="bench-title-group">
+            <h1 data-i18n="appTitle">AEE203 Modular Jet Engine &amp; Multi-Sensor Measurement Lab</h1>
+            <span class="bench-subtitle" data-i18n="appSubtitle">1D Single-Shaft Turbojet Brayton Cycle · Multi-Sensor Instrumentation Bench (SI)</span>
+        </div>
+        <div class="bench-header-right">
+            <div class="bench-meta mono">
+                <span id="simTimeDisplay">t = 0.00 s</span>
+                <span class="meta-sep">|</span>
+                <span id="logCountDisplay">0 / 3,000 pts</span>
+                <span class="meta-sep">|</span>
+                <span id="activeChannelTag">ST. 5 · TYPE-K</span>
+            </div>
+            <!-- Experiment | Validation View Switcher -->
+            <div class="view-toggle" role="group" aria-label="Workspace View">
+                <button type="button" class="view-btn is-active" data-view="experiment" data-i18n="viewExperiment" aria-pressed="true">Experiment</button>
+                <button type="button" class="view-btn" data-view="validation" data-i18n="viewValidation" aria-pressed="false">Validation</button>
+            </div>
+            <!-- Compact EN | TR Hardware Language Switcher -->
+            <div class="lang-toggle" role="group" aria-label="Language Selector">
+                <button type="button" class="lang-btn is-active" data-lang="en" aria-pressed="true">EN</button>
+                <button type="button" class="lang-btn" data-lang="tr" aria-pressed="false">TR</button>
+            </div>
+        </div>
+    </header>
+
+    <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+
+    <!-- Main 2-Row Benchtop Layout -->
+    <main class="bench-container">
+        <!-- One-line hint shown in Experiment view -->
+        <div id="experimentViewHint" class="view-hint-bar exp-only">
+            <span data-i18n="viewHintText">Validation, calibration and test procedures are in the</span>
+            <button type="button" id="btnSwitchToValHint" class="hint-link-btn" data-i18n="viewHintLink">Validation view</button>.
+        </div>
+        <!-- =============================================================== -->
+        <!-- ROW 1: TOP SECTION (LEFT ~58% INSTRUMENT SCREEN, RIGHT ~42% 2×2) -->
+        <!-- =============================================================== -->
+        <section class="top-section">
+            <!-- LEFT COLUMN: MAIN INSTRUMENT SCREEN + ACTION BAR + READOUTS + DRAWER -->
+            <div class="instrument-col">
+                <div class="instrument-card">
+                    <!-- Clean Tab Switcher Right Above the Black Screen -->
+                    <div class="screen-tabs" role="tablist" aria-label="Instrument Display Mode">
+                        <div class="tab-group">
+                            <button type="button" class="tab-btn is-active exp-only" data-tab="tab-cutaway" data-i18n="tabEngineCutaway" role="tab" aria-selected="true">Engine Cutaway</button>
+                            <button type="button" class="tab-btn exp-only" data-tab="tab-profile" data-i18n="tabStationProfile" role="tab" aria-selected="false">Station Profile</button>
+                            <button type="button" class="tab-btn val-only" data-tab="tab-model" data-i18n="tabModel" role="tab" aria-selected="false">Model</button>
+                            <button type="button" class="tab-btn val-only" data-tab="tab-calibration" data-i18n="tabCalibration" role="tab" aria-selected="false">Calibration</button>
+                            <button type="button" class="tab-btn val-only" data-tab="tab-validation" data-i18n="tabValidationTable" role="tab" aria-selected="false">Validation Table</button>
+                            <button type="button" class="tab-btn val-only" data-tab="tab-procedure" data-i18n="tabTestProcedures" role="tab" aria-selected="false">Test Procedures</button>
+                        </div>
+                        <span class="screen-hint exp-only" data-i18n="clickTileHint">Click any readout tile below to open its live plot</span>
+                    </div>
+
+                    <!-- Pure Black Display Screen (#090b0d) — Large Engine Cutaway Focus -->
+                    <div class="display-screen">
+                        <div class="screen-stage">
+                            <!-- TAB 1 (DEFAULT): LARGE 2D ENGINE CUTAWAY -->
+                            <div id="tab-cutaway" class="tab-pane is-active" role="tabpanel">
+                                <div id="engineSvgContainer" class="engine-svg-wrap"></div>
+                            </div>
+
+                            <!-- TAB 2: STATION PROFILE -->
+                            <div id="tab-profile" class="tab-pane" role="tabpanel">
+                                <div class="profile-split">
+                                    <div class="chart-wrap chart-wrap-profile">
+                                        <canvas id="stationProfileCanvas"></canvas>
+                                    </div>
+                                    <div class="table-wrap">
+                                        <table class="data-table">
+                                            <thead>
+                                                <tr>
+                                                    <th data-i18n="tblStation">Station</th>
+                                                    <th>P (kPa)</th>
+                                                    <th>T (K)</th>
+                                                    <th data-i18n="tblDetail">Detail</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="stationTableBody"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 3: MODEL (LIVE MEASUREMENT CHAIN & LIMITATIONS) -->
+                            <div id="tab-model" class="tab-pane scroll-pane" role="tabpanel">
+                                <div id="modelTabContainer" class="model-wrap"></div>
+                            </div>
+
+                            <!-- TAB 4: CALIBRATION + HYSTERESIS LOOP -->
+                            <div id="tab-calibration" class="tab-pane scroll-pane" role="tabpanel">
+                                <div class="cal-toolbar">
+                                    <span class="cal-title" data-i18n="calTitle">Staircase Calibration &amp; Hysteresis Loop (11-Point Ascending / Descending Sweep, Settled ≥ 5τ)</span>
+                                    <button type="button" id="btnRunCalibration" class="btn-xs btn-orange-xs" data-i18n="calRunBtn">Run Calibration Sweep</button>
+                                </div>
+                                <div class="cal-layout">
+                                    <div class="cal-charts-col">
+                                        <div class="chart-wrap cal-chart-wrap">
+                                            <canvas id="calibrationCanvas"></canvas>
+                                        </div>
+                                        <div class="chart-wrap cal-chart-wrap">
+                                            <canvas id="calibrationDevCanvas"></canvas>
+                                        </div>
+                                    </div>
+                                    <div id="calMetricsGrid" class="cal-metrics-grid mono"></div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 5: VALIDATION TABLE -->
+                            <div id="tab-validation" class="tab-pane scroll-pane" role="tabpanel">
+                                <div id="validationContainer" class="validation-wrap"></div>
+                            </div>
+
+                            <!-- TAB 6: TEST PROCEDURES (TP-01 .. TP-08) -->
+                            <div id="tab-procedure" class="tab-pane scroll-pane" role="tabpanel">
+                                <div id="testProceduresContainer"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Single Compact Action Bar Directly Below the Screen -->
+                    <div class="action-bar">
+                        <button type="button" id="btnRunPause" class="btn btn-run" data-i18n="btnPause">Pause</button>
+                        <button type="button" id="btnStepInput" class="btn btn-orange" data-i18n="btnStep">+20% Step</button>
+                        <button type="button" id="btnReset" class="btn btn-flat" data-i18n="btnDefaultSetup">Default setup</button>
+                        <button type="button" id="btnExportCsv" class="btn btn-flat" data-i18n="btnExportCsv">Export CSV</button>
+                        <select id="selectLabPreset" class="preset-select" aria-label="Load a lab preset">
+                            <option value="" data-i18n="presetPlaceholder">Load a lab preset...</option>
+                            <option value="1" data-i18n="preset1">Exp 1: St. 5 Thermal Lag &amp; PT100 Saturation</option>
+                            <option value="2" data-i18n="preset2">Exp 2: St. 3 Bourdon Hysteresis &amp; 8-bit ADC</option>
+                            <option value="3" data-i18n="preset3">Exp 3: Thrust Wheatstone Bridge &amp; Thermal Drift</option>
+                            <option value="4" data-i18n="preset4">Exp 4: Nozzle Choking &amp; Altitude Thrust Lapse</option>
+                        </select>
+                    </div>
+
+                    <!-- (a) Single-Line Active Sensor Diagnostic Strip -->
+                    <div id="activeDiagStrip" class="diag-strip mono exp-only">
+                        <span id="diagActiveName" class="diag-tag">ST. 5 · TYPE-K</span>
+                        <span class="diag-item"><span class="diag-lbl" data-i18n="diagTrue">TRUE</span> <strong id="readoutTrue" class="val-yellow">1100.5 K</strong></span>
+                        <span class="diag-sep">·</span>
+                        <span class="diag-item"><span class="diag-lbl" data-i18n="diagMeas">MEAS</span> <strong id="readoutMeas" class="val-cyan">1100.5 K</strong></span>
+                        <span class="diag-sep">·</span>
+                        <span class="diag-item"><span class="diag-lbl" data-i18n="diagErr">ERR</span> <strong id="readoutErr">+0.0 K (+0.00%)</strong></span>
+                        <span class="diag-sep">·</span>
+                        <span class="diag-item"><span class="diag-lbl" data-i18n="diagStatus">STATUS</span> <strong id="readoutStatus" class="status-warn">CHOKED</strong></span>
+                    </div>
+
+                    <!-- (b) 9 Clean, Spacious Clickable Sensor Cards (3×3 Symmetric Grid) -->
+                    <div class="sensor-cards-grid exp-only">
+                        <button type="button" class="sensor-card" data-plot-metric="t0">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameT0">Inlet Temp (T2 / T0)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumT0" class="sc-val mono">288.2 K</span>
+                            <span class="sc-dev" data-i18n="devNtc">NTC Thermistor</span>
+                        </button>
+
+                        <button type="button" class="sensor-card" data-plot-metric="p0">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameP0">Inlet Pressure (P2 / P0)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumP0" class="sc-val mono">101.3 kPa</span>
+                            <span class="sc-dev" data-i18n="devBaro">U-Tube Barometer</span>
+                        </button>
+
+                        <button type="button" class="sensor-card" data-plot-metric="st3">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameP3">Compressor Pressure (P3)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumP3" class="sc-val mono">814.7 kPa</span>
+                            <span id="cardDevP3" class="sc-dev">Capacitive Digital</span>
+                        </button>
+
+                        <button type="button" class="sensor-card" data-plot-metric="st5">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameT5">Exhaust Temp (T5 / EGT)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumT5" class="sc-val mono">1100.5 K</span>
+                            <span id="cardDevT5" class="sc-dev">Type-K Thermocouple</span>
+                        </button>
+
+                        <button type="button" class="sensor-card" data-plot-metric="rpm">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameRpm">Shaft Speed (RPM)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumRpm" class="sc-val mono">12,000 RPM</span>
+                            <span class="sc-dev" data-i18n="devHall">Hall-Effect Sensor</span>
+                        </button>
+
+                        <button type="button" class="sensor-card" data-plot-metric="thrust">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameThrust">Net Thrust (F)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumThrust" class="sc-val mono">12,012 N</span>
+                            <span id="cardDevThrust" class="sc-dev">Wheatstone Bridge</span>
+                        </button>
+
+                        <button type="button" class="sensor-card" data-plot-metric="mdot">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameMdot">Air Mass Flow (ṁ)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumMdot" class="sc-val mono">20.00 kg/s</span>
+                            <span class="sc-dev" data-i18n="devVenturi">Venturi Flowmeter</span>
+                        </button>
+
+                        <!-- Card 8: Engine Temperature Difference (ΔT = T5 - T2) -->
+                        <button type="button" class="sensor-card" data-plot-metric="dt">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameDT">Engine Temp Rise (ΔT)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumDT" class="sc-val mono">812.3 K</span>
+                            <span class="sc-sub-row">
+                                <span id="subDT" class="sc-sub mono">288.2 → 1100.5 K</span>
+                                <span class="sc-dev" data-i18n="devDiffTc">Differential TC</span>
+                            </span>
+                        </button>
+
+                        <!-- Card 9: Engine Pressure Difference & EPR (ΔP = P5 - P2) -->
+                        <button type="button" class="sensor-card" data-plot-metric="dp">
+                            <span class="sc-top">
+                                <span class="sc-name" data-i18n="cardNameDP">Pressure Diff &amp; EPR (ΔP)</span>
+                                <svg class="tile-icon" viewBox="0 0 16 12" aria-hidden="true"><polyline points="1,10 5,5 8,7 12,2 15,4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </span>
+                            <span id="sumDP" class="sc-val sc-val-compact mono">219.4 kPa · EPR 3.17</span>
+                            <span class="sc-dev" data-i18n="devDiffPress">Diff. Pressure / EPR Sensor</span>
+                        </button>
+                    </div>
+
+                    <!-- Collapsible / Closable On-Demand Live Plot Drawer -->
+                    <section id="livePlotDrawer" class="plot-drawer is-hidden exp-only" aria-label="Live Metric Plot Drawer">
+                        <div class="drawer-header">
+                            <div class="drawer-title-group">
+                                <span id="drawerPlotTitle" class="drawer-title">Exhaust Gas Temperature (T5)</span>
+                                <span id="drawerPlotBadge" class="drawer-badge mono">K</span>
+                            </div>
+                            <div class="drawer-actions">
+                                <button type="button" id="btnExportPng" class="btn-xs" data-i18n="btnExportPng">Export PNG</button>
+                                <button type="button" id="btnClearPlot" class="btn-xs" data-i18n="btnClearTrace">Clear</button>
+                                <button type="button" id="btnClosePlotDrawer" class="btn-close" aria-label="Close plot" title="Close">×</button>
+                            </div>
+                        </div>
+                        <div class="drawer-screen">
+                            <canvas id="timeSeriesCanvas"></canvas>
+                        </div>
+                        <!-- Live Statistical Analysis & Error Decomposition Strip (Last N = 100 Samples) -->
+                        <div id="statsStrip" class="stats-strip mono">
+                            <div class="stats-main-row">
+                                <span id="statRateWindow" class="stats-kicker">f_s = 20 Hz · N = 100 (5.0 s)</span>
+                                <span class="stat-item"><span class="stat-lbl" data-i18n="statMean">ȳ</span> <strong id="statMeanVal" class="val-cyan">—</strong></span>
+                                <span class="diag-sep">·</span>
+                                <span class="stat-item"><span class="stat-lbl" data-i18n="statBias">bias</span> <strong id="statBiasVal" class="val-orange">—</strong></span>
+                                <span class="diag-sep">·</span>
+                                <span class="stat-item"><span class="stat-lbl" data-i18n="statStd">s</span> <strong id="statStdVal">—</strong></span>
+                                <span class="diag-sep">·</span>
+                                <span class="stat-item"><span class="stat-lbl" data-i18n="statRmse">RMSE</span> <strong id="statRmseVal">—</strong></span>
+                                <span class="diag-sep">·</span>
+                                <span class="stat-item"><span class="stat-lbl">√(b²+s²)</span> <strong id="statDecompVal">—</strong></span>
+                                <span class="diag-sep">·</span>
+                                <span class="stat-item"><span class="stat-lbl" data-i18n="statFs">%FS</span> <strong id="statFsVal">—</strong></span>
+                                <span class="diag-sep">·</span>
+                                <span class="stat-item"><span class="stat-lbl" data-i18n="statCi">95% CI</span> <strong id="statCiVal" class="val-yellow">—</strong></span>
+                            </div>
+                            <div class="stats-note" data-i18n="statDecompNote">Total error decomposes into systematic bias (ȳ − x̄_true) and random spread s: RMSE² ≈ bias² + s². Mean ȳ is unreliable while lag or drift is still changing.</div>
+                        </div>
+                        <!-- Live 2D Physical Transducer Principle Visualizer ("How It Measures") -->
+                        <div id="sensorVisualizerHost" class="sensor-vis-panel"></div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: 2×2 MODULAR CONTROL CARDS -->
+            <div class="controls-grid">
+                <!-- Card 1: Engine Modules (Extended Modular Architecture) -->
+                <section class="panel-card">
+                    <h2 class="card-title" data-i18n="cardEngineModules">Engine Modules</h2>
+
+                    <div class="ctrl-block">
+                        <span class="ctrl-label" data-i18n="lblInlet">Inlet Type</span>
+                        <div class="seg-group" data-seg-group="inlet">
+                            <button type="button" class="seg-btn is-active" data-value="pitot" data-i18n="modPitot">Pitot</button>
+                            <button type="button" class="seg-btn" data-value="spike" data-i18n="modSpike">Supersonic Cone</button>
+                        </div>
+                    </div>
+
+                    <div class="ctrl-block">
+                        <span class="ctrl-label" data-i18n="lblCompressor">Compressor</span>
+                        <div class="seg-group" data-seg-group="compressor">
+                            <button type="button" class="seg-btn is-active" data-value="axial" data-i18n="modAxial">Axial</button>
+                            <button type="button" class="seg-btn" data-value="centrifugal" data-i18n="modCentrifugal">Centrifugal</button>
+                        </div>
+                    </div>
+
+                    <!-- Compact 2-Column Fine-Tuning: Axial Stages (3-9) & IGV/Stator Angle (-10..+10 deg) -->
+                    <div class="mini-sliders-row">
+                        <div class="slider-block">
+                            <div class="slider-head">
+                                <label for="sliderStages" data-i18n="lblStages">Stages</label>
+                                <span id="valStages" class="mono slider-val val-cyan">5</span>
+                            </div>
+                            <input type="range" id="sliderStages" class="range-cyan" min="3" max="9" step="1" value="5">
+                        </div>
+                        <div class="slider-block">
+                            <div class="slider-head">
+                                <label for="sliderIgv" data-i18n="lblIgv">IGV / Stator</label>
+                                <span id="valIgv" class="mono slider-val val-yellow">0°</span>
+                            </div>
+                            <input type="range" id="sliderIgv" class="range-yellow" min="-10" max="10" step="1" value="0">
+                        </div>
+                    </div>
+
+                    <div class="ctrl-block">
+                        <span class="ctrl-label" data-i18n="lblCombustor">Combustor</span>
+                        <div class="seg-group" data-seg-group="combustor">
+                            <button type="button" class="seg-btn is-active" data-value="annular" data-i18n="modAnnular">Annular</button>
+                            <button type="button" class="seg-btn" data-value="can-annular" data-i18n="modCanAnn">Can-Ann</button>
+                            <button type="button" class="seg-btn" data-value="can" data-i18n="modCan">Can</button>
+                        </div>
+                    </div>
+
+                    <div class="ctrl-block">
+                        <span class="ctrl-label" data-i18n="lblNozzle">Exhaust Nozzle</span>
+                        <div class="seg-group" data-seg-group="nozzle">
+                            <button type="button" class="seg-btn is-active" data-value="convergent" data-i18n="modConv">Conv</button>
+                            <button type="button" class="seg-btn" data-value="cd" data-i18n="modCD">C-D</button>
+                        </div>
+                    </div>
+
+                    <label class="switch-row ab-switch-row">
+                        <span data-i18n="lblAfterburner">Afterburner (Reheat)</span>
+                        <input type="checkbox" id="chkAfterburner" class="hw-switch hw-switch-orange">
+                    </label>
+
+                    <div id="moduleInfoText" class="card-footnote mono">πc,max=12 · ηc=0.87 · ηb=0.99 · ηn=0.96</div>
+                </section>
+
+                <!-- Card 2: Active Station & Sensor -->
+                <section class="panel-card">
+                    <h2 class="card-title" data-i18n="cardActiveStation">Active Station &amp; Sensor</h2>
+
+                    <div class="ctrl-block">
+                        <span class="ctrl-label" data-i18n="lblStation">Measurement Station</span>
+                        <div class="seg-group" data-seg-group="station">
+                            <button type="button" class="seg-btn" data-value="st3" data-i18n="st3Short">St. 3 P3</button>
+                            <button type="button" class="seg-btn is-active" data-value="st5" data-i18n="st5Short">St. 5 EGT</button>
+                            <button type="button" class="seg-btn" data-value="thrust" data-i18n="stThrustShort">Thrust F</button>
+                        </div>
+                    </div>
+
+                    <div class="ctrl-block">
+                        <span id="sensorGroupLabel" class="ctrl-label" data-i18n="lblSensorType">Sensor Type</span>
+                        <div id="sensorSegGroup" class="seg-group"></div>
+                    </div>
+
+                    <div id="bridgeMetaRow" class="bridge-meta mono is-hidden">V_out = 3.00 mV (Gain 1×)</div>
+                    <div id="sensorSummaryText" class="card-footnote"></div>
+                </section>
+
+                <!-- Card 3: Operating Point & Atmosphere (Vertical Cockpit Thrust Lever + Atmosphere) -->
+                <section class="panel-card">
+                    <h2 class="card-title" data-i18n="cardOperatingPoint">Operating Point &amp; Atmosphere</h2>
+
+                    <div class="op-split">
+                        <!-- Left: Vertical Cockpit Throttle Quadrant -->
+                        <div class="quadrant-col">
+                            <div class="quadrant-head">
+                                <span class="quadrant-title mono" data-i18n="leverTitle">THRUST LEVER</span>
+                                <span id="valThrottle" class="mono quadrant-pct val-orange">80%</span>
+                            </div>
+                            <div class="quadrant-body">
+                                <div id="quadrantTrack" class="quadrant-track" role="slider" tabindex="0" aria-label="Throttle Lever" aria-valuemin="50" aria-valuemax="100" aria-valuenow="80">
+                                    <div class="quadrant-slot"></div>
+                                    <div id="quadrantFill" class="quadrant-fill" style="height: 60%;"></div>
+                                    <div id="quadrantHandle" class="quadrant-handle" style="bottom: 60%;">
+                                        <span class="handle-grip"></span>
+                                    </div>
+                                </div>
+                                <div class="quadrant-detents mono">
+                                    <button type="button" class="detent-btn" data-detent="100" style="top: 0%;">TO/GA <span>100</span></button>
+                                    <button type="button" class="detent-btn" data-detent="90"  style="top: 20%;">MCT <span>90</span></button>
+                                    <button type="button" class="detent-btn is-active" data-detent="80"  style="top: 40%;">CRZ <span>80</span></button>
+                                    <button type="button" class="detent-btn" data-detent="50"  style="top: 100%;">IDLE <span>50</span></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right: Atmosphere Sliders -->
+                        <div class="atmo-col">
+                            <div class="slider-block">
+                                <div class="slider-head">
+                                    <label for="sliderAltitude" data-i18n="lblAltitude">Altitude, h</label>
+                                    <span id="valAltitude" class="mono slider-val val-cyan">0 m</span>
+                                </div>
+                                <input type="range" id="sliderAltitude" class="range-cyan" min="0" max="11000" step="100" value="0">
+                                <div class="slider-scale mono"><span>0 m</span><span>5,500 m</span><span>11,000 m</span></div>
+                            </div>
+
+                            <div class="slider-block">
+                                <div class="slider-head">
+                                    <label for="sliderIsaDev" data-i18n="lblIsaDev">ISA ΔT</label>
+                                    <span id="valIsaDev" class="mono slider-val val-yellow">+0 K</span>
+                                </div>
+                                <input type="range" id="sliderIsaDev" class="range-yellow" min="-20" max="30" step="1" value="0">
+                                <div class="slider-scale mono"><span>-20 K</span><span>0 K</span><span>+30 K</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <label class="switch-row testcell-switch-row">
+                        <span data-i18n="swTestCell">Engine Inertia &amp; Turbulence</span>
+                        <input type="checkbox" id="chkTestCell" class="hw-switch hw-switch-orange">
+                    </label>
+                </section>
+
+                <!-- Card 4: ADC & Limitations -->
+                <section class="panel-card">
+                    <h2 class="card-title" data-i18n="cardAdcLimits">ADC &amp; Limitations</h2>
+
+                    <div class="ctrl-block">
+                        <span class="ctrl-label" data-i18n="lblAdcRes">ADC Resolution</span>
+                        <div class="seg-group" data-seg-group="adc">
+                            <button type="button" class="seg-btn" data-value="ideal" data-i18n="adcIdeal">Ideal</button>
+                            <button type="button" class="seg-btn" data-value="8">8b</button>
+                            <button type="button" class="seg-btn is-active" data-value="12">12b</button>
+                            <button type="button" class="seg-btn" data-value="16">16b</button>
+                        </div>
+                        <div id="adcStepReadout" class="card-footnote mono">Δq = 0.33 K/LSB (200–1550 K)</div>
+                    </div>
+
+                    <div class="toggle-list">
+                        <label class="switch-row">
+                            <span data-i18n="swLag">1st-Order Lag (τ)</span>
+                            <input type="checkbox" id="chkLag" class="hw-switch" checked>
+                        </label>
+                        <label class="switch-row">
+                            <span data-i18n="swHyst">Hysteresis Band</span>
+                            <input type="checkbox" id="chkHyst" class="hw-switch">
+                        </label>
+                        <label class="switch-row">
+                            <span data-i18n="swSat">Range Saturation</span>
+                            <input type="checkbox" id="chkSat" class="hw-switch" checked>
+                        </label>
+                    </div>
+
+                    <div class="ctrl-block ema-block">
+                        <span class="ctrl-label" data-i18n="lblEmaFilter">Digital Filter (EMA Low-Pass)</span>
+                        <div class="seg-group" data-seg-group="ema">
+                            <button type="button" class="seg-btn is-active" data-value="0" data-i18n="emaOff">Off</button>
+                            <button type="button" class="seg-btn" data-value="1.5" data-i18n="emaLight">Light (1.5 Hz)</button>
+                            <button type="button" class="seg-btn" data-value="0.35" data-i18n="emaStrong">Strong (0.35 Hz)</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- ROW 2: BOTTOM SECTION (3 EQUAL CARDS SIDE-BY-SIDE)              -->
+        <!-- =============================================================== -->
+        <section class="bottom-section">
+            <!-- Bottom Card 1: Sensor Error Injection -->
+            <section class="panel-card">
+                <div class="card-title-row">
+                    <h2 class="card-title" data-i18n="cardErrorInjection">Sensor Error Injection</h2>
+                    <button type="button" id="btnSensorDefaults" class="btn-xs" data-i18n="btnFactoryDefaults">Factory defaults</button>
+                </div>
+
+                <div class="error-sliders-grid">
+                    <div class="slider-block">
+                        <div class="slider-head">
+                            <label for="sliderTau" data-i18n="lblTau">Time Constant, τ</label>
+                            <span id="valTau" class="mono slider-val val-yellow">0.40 s</span>
+                        </div>
+                        <input type="range" id="sliderTau" class="range-yellow" min="0" max="4" step="0.05" value="0.4">
+                    </div>
+
+                    <div class="slider-block">
+                        <div class="slider-head">
+                            <label for="sliderSigma" data-i18n="lblSigma">Noise, σ</label>
+                            <span id="valSigma" class="mono slider-val val-cyan">4.5 K</span>
+                        </div>
+                        <input type="range" id="sliderSigma" class="range-cyan" min="0" max="20" step="0.1" value="4.5">
+                    </div>
+
+                    <div class="slider-block">
+                        <div class="slider-head">
+                            <label for="sliderOffset" data-i18n="lblOffset">Zero Offset, b₀</label>
+                            <span id="valOffset" class="mono slider-val val-orange">+0.0 K</span>
+                        </div>
+                        <input type="range" id="sliderOffset" class="range-orange" min="-30" max="30" step="0.5" value="0">
+                    </div>
+
+                    <div class="slider-block">
+                        <div class="slider-head">
+                            <label for="sliderDrift" data-i18n="lblDrift">Drift Rate, d</label>
+                            <span id="valDrift" class="mono slider-val val-orange">+0.00 K/s</span>
+                        </div>
+                        <input type="range" id="sliderDrift" class="range-orange" min="-1" max="1" step="0.01" value="0">
+                    </div>
+
+                    <div class="slider-block slider-span-2">
+                        <div class="slider-head">
+                            <label for="sliderHyst" data-i18n="lblHyst">Hysteresis Band, H</label>
+                            <span id="valHyst" class="mono slider-val val-orange">0.0 K</span>
+                        </div>
+                        <input type="range" id="sliderHyst" class="range-orange" min="0" max="30" step="0.5" value="0">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Bottom Card 2: Quick Validation Check (Validation view) -->
+            <section class="panel-card val-only">
+                <div class="card-title-row">
+                    <h2 class="card-title" data-i18n="cardQuickVal">Quick Validation Check</h2>
+                    <button type="button" id="btnQuickLoadRef" class="btn-xs" data-i18n="btnLoadRef">Load Ref Case</button>
+                </div>
+
+                <div class="quick-val-stack">
+                    <div class="qval-row">
+                        <div class="qval-head">
+                            <span class="qval-title" data-i18n="qvalRefTitle">Reference Case (13 Brayton Metrics)</span>
+                            <span id="quickValRefBadge" class="qval-badge qval-pass mono">PASS &lt; 0.05%</span>
+                        </div>
+                        <div id="quickValRefDetail" class="qval-sub mono">All 13 Brayton metrics &lt; 0.05% · Live matches SL 80% Ref Case</div>
+                    </div>
+
+                    <div class="qval-row">
+                        <div class="qval-head">
+                            <span class="qval-title" data-i18n="qvalStepTitle">Dynamic 1st-Order Step Check (t = τ)</span>
+                            <span id="quickValStepBadge" class="qval-badge qval-pass mono">63.2% READY</span>
+                        </div>
+                        <div id="quickValStepDetail" class="qval-sub mono">Click +20% Step to capture live 1st-order response at t = τ (target: 63.21%).</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Bottom Card 3: Reading the Screen (Experiment view) -->
+            <section class="panel-card exp-only">
+                <h2 class="card-title" data-i18n="cardReadingScreen">Reading the Screen</h2>
+                <div class="guide-text">
+                    <p data-i18n-html="guideP1">
+                        Click any readout tile below the engine cutaway (such as <strong>T5 / EGT</strong>, <strong>P3</strong>, <strong>Thrust</strong>, or <strong>RPM</strong>) to open its live oscilloscope trace. The <strong class="val-yellow">yellow trace</strong> shows the exact Brayton-cycle value while the <strong class="val-cyan">cyan trace</strong> shows the realistic sensor output. Click <strong>+20% Step</strong> to observe 1st-order lag (τ) reaching ~63.2% at <code>t = τ</code>.
+                    </p>
+                    <p data-i18n-html="guideP2">
+                        When a sensor exceeds its physical ceiling (such as the PT100 RTD at <code>1123 K</code> under 100% throttle), the cyan trace clips flat against the dashed orange limit line and <strong>STATUS</strong> turns red (<code>SATURATED</code>). On Station 3, sweeping throttle up and back down with the Bourdon gauge reveals mechanical <strong>hysteresis</strong> as a persistent offset between rising and falling readings.
+                    </p>
+                </div>
+            </section>
+        </section>
+    </main>
+</body>
+</html>
